@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadratic Explorer</title>
+<meta name="claude:search" content="An interactive mathematics simulation for exploring quadratic functions f(x) = a(x − h)² + k. Students drag sliders for a, h and k and a tangent point, and see the parabola, vertex, roots, discriminant, standard form and tangent slope update live on a coordinate grid. Includes a match-the-parabola challenge, prediction questions and model limitations, like a graphing calculator lesson.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: precise, friendly maths classroom.
+   IDEA: a graphing-calculator screen on squared paper, where the curve is the lesson.
+   PICTURE: the large live coordinate plane with the parabola, vertex, roots and tangent labelled on it.
+   COLOUR and TYPE: white paper, curve violet #6b3ce0, tangent teal #0f9d8a, target pink #d12f6b; Archivo + Inter.
+   LAYOUT: title, then graph (wide) with sliders beside; live facts row; notes below; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#100e1c);--ink:light-dark(#17142a,#ebe8f7);--mut:light-dark(#5e5a75,#a19cbd);--line:light-dark(#d9d5ea,#2c2742);--grid:light-dark(#efedf7,#1b1830);--vio:light-dark(#6b3ce0,#a98bff);--tan:#0f9d8a;--tgt:#d12f6b;--card:light-dark(#f7f5fd,#17142a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(30px,4vw,44px)}h2{font-size:24px}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mut);max-width:70ch;margin:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;margin-top:20px}
+.fig{position:relative;min-height:440px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.f{background:var(--card);border-radius:10px;padding:10px 12px}
+.f span{font-size:13px;color:var(--mut)}.f b{display:block;font:700 19px/1.25 Archivo,sans-serif}
+.panel{background:var(--card);border-radius:12px;padding:18px}
+.formula{font:700 22px/1.3 Archivo,sans-serif;color:var(--vio);margin-bottom:4px}
+label{display:block;font-size:14px;font-weight:600;margin-top:12px}
+label output{float:right;font-weight:400;color:var(--vio);white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--vio)}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--vio);outline-offset:2px}
+.go{background:var(--tgt);color:#fff;border-color:var(--tgt);flex:1}
+.row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:600}.chk input{width:20px;height:20px}
+.explain{margin-top:16px;border-left:4px solid var(--vio);padding:10px 14px;background:var(--card);border-radius:0 10px 10px 0}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.q{background:var(--card);border-radius:10px;padding:14px;margin-bottom:10px}
+summary{cursor:pointer;color:var(--vio);font-weight:600;margin-top:6px}
+ul{padding-left:1.2em;margin:0}li{margin:.3em 0}
+.foot{font-size:13px;color:var(--mut)}
+.win{color:var(--tan);font-weight:700}
+@media(max-width:900px){.main,.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.fig{min-height:320px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Quadratic explorer</h1>
+<p class="lead">Move <b>a</b>, <b>h</b> and <b>k</b> and watch the parabola stretch, flip and slide. Move <b>x₀</b> to draw the tangent line and read its slope, the derivative.</p>
+<div class="main">
+ <div>
+  <div class="fig" id="fig"><canvas id="cv" aria-label="Graph of the parabola"></canvas></div>
+  <div class="facts">
+   <div class="f"><span>Vertex</span><b id="fV"></b></div>
+   <div class="f"><span>Roots</span><b id="fR"></b></div>
+   <div class="f"><span>Discriminant b² − 4ac</span><b id="fD"></b></div>
+   <div class="f"><span>Tangent slope f′(x₀)</span><b id="fS"></b></div>
+  </div>
+ </div>
+ <div class="panel">
+  <div class="formula" id="vf"></div>
+  <div class="foot" id="sf"></div>
+  <label for="a">a: stretch and reflection <output id="oa"></output></label><input id="a" type="range" min="-5" max="5" step="0.1" value="1">
+  <label for="h">h: horizontal shift <output id="oh"></output></label><input id="h" type="range" min="-10" max="10" step="0.5" value="0">
+  <label for="k">k: vertical shift <output id="ok"></output></label><input id="k" type="range" min="-10" max="10" step="0.5" value="0">
+  <label for="x0">x₀: tangent point <output id="ox"></output></label><input id="x0" type="range" min="-10" max="10" step="0.1" value="1">
+  <label class="chk"><input id="par" type="checkbox" checked> Show parent graph y = x²</label>
+  <div class="row"><button class="go" id="chal">Challenge me</button><button id="reset">Reset</button></div>
+ </div>
+</div>
+<div class="explain" id="exp" aria-live="polite">Predict first: what happens to the graph if you make a negative?</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+ <div>
+  <h2>Predict before you move</h2>
+  <div class="q"><b>1.</b> What happens when a becomes negative?<details><summary>Check</summary>The parabola flips to open downward, and the vertex becomes a maximum instead of a minimum.</details></div>
+  <div class="q"><b>2.</b> For which values of k (with a &gt; 0) are there no real roots?<details><summary>Check</summary>When k &gt; 0: the lowest point is above the x-axis, so the discriminant is negative.</details></div>
+  <div class="q"><b>3.</b> Where is the tangent line horizontal?<details><summary>Check</summary>At x₀ = h, the vertex, because f′(x) = 2a(x − h) = 0 there.</details></div>
+ </div>
+ <div>
+  <h2>Key formulas</h2>
+  <ul>
+   <li>Vertex form: f(x) = a(x − h)² + k, vertex (h, k), axis x = h.</li>
+   <li>Standard form: b = −2ah, c = ah² + k.</li>
+   <li>Roots: x = h ± √(−k/a) whenever −k/a ≥ 0 (the same as the quadratic formula).</li>
+   <li>Derivative: f′(x) = 2a(x − h). Tangent: y = f(x₀) + f′(x₀)(x − x₀).</li>
+   <li>Check: a = 1, h = 2, k = −4 gives roots 0 and 4 and vertex (2, −4).</li>
+  </ul>
+ </div>
+ <div>
+  <h2>Model assumptions and limitations</h2>
+  <ul>
+   <li>Only real roots are shown; complex roots are reported as "none (real)".</li>
+   <li>The view is fixed at −12 ≤ x ≤ 12 and −12 ≤ y ≤ 12, so parts of steep curves leave the screen.</li>
+   <li>Values are rounded to 2 decimal places, and a = 0 is skipped because the function would no longer be quadratic.</li>
+  </ul>
+  <p class="foot">An educational model built with Claude from the workshop prompt.</p>
+ </div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const probe=document.createElement("i");probe.style.display="none";document.body.append(probe);
+const colr=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
+
+const r2=v=>{const s=(Math.round(v*100)/100).toString();return s==="-0"?"0":s};
+let target=null;
+const P=()=>{let a=+$("a").value;if(Math.abs(a)<0.05)a=a<0?-0.1:0.1;return{a,h:+$("h").value,k:+$("k").value,x0:+$("x0").value}};
+const roots=({a,h,k})=>{const q=-k/a;if(q<0)return[];if(q===0)return[h];const s=Math.sqrt(q);return[h-s,h+s]};
+const cv=$("cv"),ctx=cv.getContext("2d");
+function draw(){
+ const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+ const c=n=>colr(n);
+ const span=12,ux=W/(2*span),uy=H/(2*span),sx=x=>W/2+x*ux,sy=y=>H/2-y*uy;
+ ctx.clearRect(0,0,W,H);ctx.lineWidth=1;
+ for(let i=-span;i<=span;i++){ctx.strokeStyle=c('--grid');ctx.beginPath();ctx.moveTo(sx(i),0);ctx.lineTo(sx(i),H);ctx.moveTo(0,sy(i));ctx.lineTo(W,sy(i));ctx.stroke()}
+ ctx.strokeStyle=c('--line');ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,sy(0));ctx.lineTo(W,sy(0));ctx.moveTo(sx(0),0);ctx.lineTo(sx(0),H);ctx.stroke();
+ ctx.fillStyle=c('--mut');ctx.font="12px Inter,sans-serif";ctx.textAlign="center";
+ const st=W<520?4:2;for(let i=-span+st;i<span;i+=st){if(i)ctx.fillText(i,sx(i),sy(0)+15)}
+ ctx.textAlign="right";for(let i=-span+st;i<span;i+=st){if(i)ctx.fillText(i,sx(0)-5,sy(i)+4)}
+ const curve=(f,col,w,dash)=>{ctx.setLineDash(dash||[]);ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();let on=false;for(let px=0;px<=W;px+=1){const x=(px-W/2)/ux,y=f(x),Y=sy(y);if(Math.abs(y)>60){on=false;continue}on?ctx.lineTo(px,Y):ctx.moveTo(px,Y);on=true}ctx.stroke();ctx.setLineDash([])};
+ const p=P(),f=x=>p.a*(x-p.h)**2+p.k;
+ if($("par").checked)curve(x=>x*x,c('--mut'),1.5,[5,5]);
+ if(target)curve(x=>target.a*(x-target.h)**2+target.k,c('--tgt'),3,[10,6]);
+ ctx.strokeStyle=c('--vio');ctx.setLineDash([3,4]);ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(sx(p.h),0);ctx.lineTo(sx(p.h),H);ctx.stroke();ctx.setLineDash([]);
+ curve(f,c('--vio'),3.5);
+ const m=2*p.a*(p.x0-p.h),y0=f(p.x0);curve(x=>y0+m*(x-p.x0),c('--tan'),2);
+ const dot=(x,y,col,lab,dy)=>{ctx.fillStyle=col;ctx.beginPath();ctx.arc(sx(x),sy(y),6,0,7);ctx.fill();if(lab){ctx.font="600 13px Inter,sans-serif";ctx.textAlign=sx(x)>W-110?"right":"left";const ox=sx(x)>W-110?-10:10;ctx.fillStyle=c('--ink');ctx.fillText(lab,sx(x)+ox,sy(y)+dy)}};
+ dot(p.h,p.k,c('--vio'),`vertex (${r2(p.h)}, ${r2(p.k)})`,p.a>0?20:-12);
+ roots(p).forEach((r,i)=>dot(r,0,c('--ink'),W<520?"":`x = ${r2(r)}`,i?-10:22));
+ dot(p.x0,y0,c('--tan'),W<520?"":`slope ${r2(m)}`,p.a>0?-12:20);
+}
+const ro=new ResizeObserver(draw);ro.observe($("fig"));
+function update(){
+ const p=P(),R=roots(p),b=-2*p.a*p.h,c=p.a*p.h*p.h+p.k,D=b*b-4*p.a*c,m=2*p.a*(p.x0-p.h);
+ $("oa").textContent=r2(p.a);$("oh").textContent=r2(p.h);$("ok").textContent=r2(p.k);$("ox").textContent=r2(p.x0);
+ const sg=v=>v<0?`+ ${r2(-v)}`:`− ${r2(v)}`,sk=v=>v<0?`− ${r2(-v)}`:`+ ${r2(v)}`;
+ $("vf").textContent=`f(x) = ${p.a===1?"":p.a===-1?"−":r2(p.a)}(x ${sg(p.h)})² ${sk(p.k)}`;
+ $("sf").textContent=`Standard form: ${p.a===1?"":p.a===-1?"−":r2(p.a)}x² ${sk(b)}x ${sk(c)}`;
+ $("fV").textContent=`(${r2(p.h)}, ${r2(p.k)})`;
+ $("fR").textContent=R.length?R.map(r2).join(", "):"none (real)";
+ $("fD").textContent=r2(D);$("fS").textContent=r2(m);
+ let s=`a = ${r2(p.a)} makes the parabola open ${p.a>0?"upward":"downward"}${Math.abs(p.a)>1?", and it is narrower than y = x²":Math.abs(p.a)<1?", and it is wider than y = x²":""}. `;
+ s+=`The vertex sits at (${r2(p.h)}, ${r2(p.k)}), shifted ${r2(Math.abs(p.h))} ${p.h<0?"left":"right"} and ${r2(Math.abs(p.k))} ${p.k<0?"down":"up"}. `;
+ s+=D>0?"The discriminant is positive, so there are two real roots. ":D===0?"The discriminant is zero, so the vertex touches the x-axis (one repeated root). ":"The discriminant is negative, so the curve never crosses the x-axis. ";
+ s+=Math.abs(m)<1e-9?"The tangent is horizontal because x₀ is at the vertex.":`At x₀ = ${r2(p.x0)} the curve is ${m>0?"rising":"falling"} with slope ${r2(m)}.`;
+ if(target){const ok=Math.abs(p.a-target.a)<0.05&&p.h===target.h&&p.k===target.k;s=(ok?"Matched! ":`Target: match the pink dashed parabola. `)+s;$("exp").innerHTML="";const sp=document.createElement("span");sp.textContent=s;if(ok)sp.className="win";$("exp").append(sp);if(ok)target=null}
+ else $("exp").textContent=s;
+ draw();
+}
+["a","h","k","x0"].forEach(id=>$(id).addEventListener("input",update));
+$("par").addEventListener("change",draw);
+$("chal").addEventListener("click",()=>{const pick=(lo,hi,st)=>lo+st*Math.floor(Math.random()*((hi-lo)/st+1));let a;do{a=pick(-3,3,0.5)}while(a===0);target={a,h:pick(-6,6,1),k:pick(-6,6,1)};update()});
+$("reset").addEventListener("click",()=>{$("a").value=1;$("h").value=0;$("k").value=0;$("x0").value=1;$("par").checked=true;target=null;update();$("exp").textContent="Predict first: what happens to the graph if you make a negative?"});
+update();$("exp").textContent="Predict first: what happens to the graph if you make a negative?";
+}
+</script>
+</body>
+</html>

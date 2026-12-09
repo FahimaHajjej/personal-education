@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projectile Motion Lab</title>
+<meta name="claude:search" content="An interactive physics simulation of projectile motion for university students. Learners change launch angle, speed, height, gravity and air drag, launch a ball and watch its animated trajectory, with live range, height and flight time and a range-versus-angle chart. Includes prediction questions, plain-language explanations and model assumptions, like a virtual mechanics lab.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm teaching lab, clear and exact.
+   IDEA: a lab notebook page of graph paper on which the shot is plotted.
+   PICTURE: the large live trajectory plot on a grid, with trails of earlier launches.
+   COLOUR and TYPE: white paper, ink blue #1f4fd1, launch orange #f05a28 accent; Archivo + Inter.
+   LAYOUT: title, then plot (left, wide) with controls beside; stacked on phones; notes below. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1320);--ink:light-dark(#14182a,#e8ecf7);--mut:light-dark(#5a6178,#9aa3bd);--line:light-dark(#e3e7f2,#232b42);--grid:light-dark(#eef1f8,#171f33);--blue:light-dark(#1f4fd1,#7ea2ff);--acc:#f05a28;--card:light-dark(#f6f8fd,#141a2b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(30px,4vw,44px)}h2{font-size:24px}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mut);max-width:70ch;margin:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;margin-top:20px}
+.fig{position:relative;min-height:420px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.stat{background:var(--card);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font:700 24px/1.1 Archivo,sans-serif;white-space:nowrap}
+.stat span{font-size:13px;color:var(--mut)}
+.panel{background:var(--card);border-radius:12px;padding:18px}
+label{display:block;font-size:14px;font-weight:600;margin-top:12px}
+label output{float:right;font-weight:400;color:var(--blue);white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--blue)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.go{background:var(--acc);color:#fff;border-color:var(--acc);flex:1}
+.row{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:600}
+.chk input{width:20px;height:20px}
+.explain{margin-top:16px;border-left:4px solid var(--acc);padding:10px 14px;background:var(--card);border-radius:0 10px 10px 0}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.q{background:var(--card);border-radius:10px;padding:14px;margin-bottom:10px}
+.q details summary{cursor:pointer;color:var(--blue);font-weight:600;margin-top:6px}
+.chart{position:relative;min-height:260px}.chart>canvas{position:absolute;inset:0;width:100%;height:100%}
+ul{padding-left:1.2em;margin:0}li{margin:.3em 0}
+code{font-size:14px;overflow-wrap:anywhere}
+.foot{font-size:13px;color:var(--mut)}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fig{min-height:300px}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Projectile motion lab</h1>
+<p class="lead">Set a launch, predict where the ball lands, then press <b>Launch</b>. Turn air resistance on to see why the 45° rule only holds in a vacuum.</p>
+<div class="main">
+ <div>
+  <div class="fig" id="fig"><canvas id="cv" aria-label="Trajectory plot"></canvas></div>
+  <div class="stats">
+   <div class="stat"><span>Range</span><b id="sR">–</b></div>
+   <div class="stat"><span>Max height</span><b id="sH">–</b></div>
+   <div class="stat"><span>Time of flight</span><b id="sT">–</b></div>
+   <div class="stat"><span>Velocity now (vx, vy)</span><b id="sV">–</b></div>
+  </div>
+ </div>
+ <div class="panel">
+  <label for="ang">Launch angle <output id="oAng"></output></label><input id="ang" type="range" min="0" max="90" step="1" value="45">
+  <label for="spd">Initial speed <output id="oSpd"></output></label><input id="spd" type="range" min="1" max="50" step="0.5" value="20">
+  <label for="hgt">Launch height <output id="oHgt"></output></label><input id="hgt" type="range" min="0" max="20" step="0.5" value="0">
+  <label>Gravity <output id="oG"></output></label>
+  <div class="presets" id="gp"></div>
+  <label class="chk"><input id="drag" type="checkbox"> Air resistance (linear drag)</label>
+  <label for="k">Drag coefficient k/m <output id="oK"></output></label><input id="k" type="range" min="0.01" max="0.5" step="0.01" value="0.1" disabled>
+  <div class="row"><button class="go" id="launch">Launch</button><button id="clear">Clear trails</button><button id="reset">Reset</button></div>
+ </div>
+</div>
+<div class="explain" id="exp" aria-live="polite">Make a prediction first: how far will a 20 m/s ball launched at 45° travel on Earth?</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap cols">
+ <div>
+  <h2>Predict before you launch</h2>
+  <div class="q"><b>1.</b> Which angle gives the longest range with no air resistance?<details><summary>Check</summary>45°, because range R = v₀² sin 2θ / g is largest when sin 2θ = 1 (launched from the ground).</details></div>
+  <div class="q"><b>2.</b> On the Moon (g = 1.62 m/s²), how much further does the same throw travel?<details><summary>Check</summary>About 6 times further, because range is proportional to 1/g, and 9.81 / 1.62 ≈ 6.1.</details></div>
+  <div class="q"><b>3.</b> With drag on, does the best angle go up or down?<details><summary>Check</summary>Down, below 45°. Drag hurts long, high flights most, so a flatter shot wins. Use the chart to find it.</details></div>
+ </div>
+ <div>
+  <h2>Range vs angle</h2>
+  <p class="foot">Current settings. Blue: chosen model. Grey dashed: no drag.</p>
+  <div class="chart" id="chw"><canvas id="ch" aria-label="Range versus angle chart"></canvas></div>
+ </div>
+ <div>
+  <h2>Model assumptions and limitations</h2>
+  <ul>
+   <li>Point mass: no size, spin or lift (Magnus effect).</li>
+   <li>Flat ground, constant g, no wind.</li>
+   <li>Without drag: x = v₀cosθ·t, y = h + v₀sinθ·t − ½gt².</li>
+   <li>With drag: linear drag a = −(k/m)·v, solved numerically with RK4 (dt = 1 ms). Real air drag at these speeds is closer to quadratic, so treat drag results as qualitative.</li>
+   <li>Check: v₀ = 20 m/s, θ = 45°, h = 0, g = 9.81 gives R ≈ 40.8 m.</li>
+  </ul>
+  <p class="foot">An educational model built with Claude from the workshop prompt. Not a validated engineering tool.</p>
+ </div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const probe=document.createElement("i");probe.style.display="none";document.body.append(probe);
+const colr=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};
+
+const G=[["Moon",1.62],["Mars",3.71],["Earth",9.81],["Jupiter",24.79]];
+let g=9.81,trails=[],cur=null,anim=null,shown=0;
+const colors=["#1f4fd1","#0f9d8a","#8a3ffc","#d12f6b","#5b6b00"];
+$("gp").innerHTML=G.map(([n,v])=>`<button data-g="${v}" class="${v===9.81?'on':''}">${n} ${v}</button>`).join('');
+const val=()=>({th:+$("ang").value*Math.PI/180,v:+$("spd").value,h:+$("hgt").value,drag:$("drag").checked,k:+$("k").value,g});
+function sim(p){
+ const dt=0.001,pts=[];let x=0,y=p.h,vx=p.v*Math.cos(p.th),vy=p.v*Math.sin(p.th),t=0,ymax=y;
+ const k=p.drag?p.k:0;
+ const f=(vx,vy)=>[-k*vx,-p.g-k*vy];
+ pts.push([0,x,y,vx,vy]);
+ while(t<200){
+  const [a1,b1]=f(vx,vy),[a2,b2]=f(vx+a1*dt/2,vy+b1*dt/2),[a3,b3]=f(vx+a2*dt/2,vy+b2*dt/2),[a4,b4]=f(vx+a3*dt,vy+b3*dt);
+  const nx=x+dt*(vx+(vx+a1*dt/2)*2+(vx+a2*dt/2)*2+(vx+a3*dt))/6;
+  const ny=y+dt*(vy+(vy+b1*dt/2)*2+(vy+b2*dt/2)*2+(vy+b3*dt))/6;
+  const nvx=vx+dt*(a1+2*a2+2*a3+a4)/6,nvy=vy+dt*(b1+2*b2+2*b3+b4)/6;
+  t+=dt;
+  if(ny<0){const fr=y/(y-ny);x=x+(nx-x)*fr;t=t-dt+dt*fr;y=0;vx=nvx;vy=nvy;pts.push([t,x,0,vx,vy]);break}
+  x=nx;y=ny;vx=nvx;vy=nvy;ymax=Math.max(ymax,y);
+  if(pts.length===0||t-pts[pts.length-1][0]>=0.01)pts.push([t,x,y,vx,vy]);
+ }
+ if(p.v*Math.sin(p.th)<=0&&p.h===0)return{pts:[[0,0,0,vx,vy]],R:0,H:0,T:0};
+ return{pts,R:x,H:ymax,T:t};
+}
+const cv=$("cv"),ctx=cv.getContext("2d");
+function scale(){
+ const all=[...trails,cur].filter(Boolean);let mx=10,my=5;
+ for(const s of all){mx=Math.max(mx,s.R);my=Math.max(my,s.H)}
+ const p=val(),pv=sim({...p,drag:false});mx=Math.max(mx,pv.R);my=Math.max(my,pv.H);
+ return{mx:nice(mx*1.08),my:nice(my*1.15)};
+}
+function nice(v){const e=Math.pow(10,Math.floor(Math.log10(v))),m=v/e;return (m<=1?1:m<=2?2:m<=5?5:10)*e}
+function draw(){
+ const d=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+ const grid=colr('--grid'),line=colr('--line'),mut=colr('--mut'),ink=colr('--ink');
+ const L=W<520?34:48,B=32,T=14,Rr=14,{mx,my}=scale();
+ const sx=x=>L+x/mx*(W-L-Rr),sy=y=>H-B-y/my*(H-B-T);
+ ctx.clearRect(0,0,W,H);ctx.font="12px Inter,sans-serif";ctx.fillStyle=mut;
+ const nt=W<520?4:8;
+ for(let i=0;i<=nt;i++){const x=mx*i/nt,X=sx(x);ctx.strokeStyle=grid;ctx.beginPath();ctx.moveTo(X,T);ctx.lineTo(X,H-B);ctx.stroke();ctx.textAlign="center";ctx.fillText(+x.toFixed(1)+"",X,H-B+16)}
+ for(let i=0;i<=5;i++){const y=my*i/5,Y=sy(y);ctx.strokeStyle=grid;ctx.beginPath();ctx.moveTo(L,Y);ctx.lineTo(W-Rr,Y);ctx.stroke();ctx.textAlign="right";ctx.fillText(+y.toFixed(1)+"",L-6,Y+4)}
+ ctx.textAlign="right";ctx.fillText("x (m)",W-Rr,H-4);ctx.textAlign="left";ctx.fillText("y (m)",L+4,T+10);
+ ctx.strokeStyle=line;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(L,sy(0));ctx.lineTo(W-Rr,sy(0));ctx.stroke();
+ trails.forEach((s,i)=>{ctx.strokeStyle=colors[i%colors.length];ctx.globalAlpha=.45;ctx.lineWidth=2;path(s.pts,s.pts.length,sx,sy);ctx.globalAlpha=1});
+ if(cur){
+  ctx.strokeStyle="#f05a28";ctx.lineWidth=3;path(cur.pts,shown,sx,sy);
+  const q=cur.pts[Math.max(0,Math.min(shown,cur.pts.length)-1)];
+  ctx.fillStyle="#f05a28";ctx.beginPath();ctx.arc(sx(q[1]),sy(q[2]),7,0,7);ctx.fill();
+  const vs=1.2;ctx.strokeStyle=ink;ctx.lineWidth=1.5;arrow(sx(q[1]),sy(q[2]),sx(q[1])+q[3]*vs,sy(q[2])-q[4]*vs);
+  $("sV").textContent=`${q[3].toFixed(1)}, ${q[4].toFixed(1)}`;
+ }
+ const p=val();ctx.fillStyle=ink;ctx.save();ctx.translate(sx(0),sy(p.h));ctx.rotate(-p.th);ctx.fillRect(0,-3,26,6);ctx.restore();
+}
+function path(pts,n,sx,sy){ctx.beginPath();for(let i=0;i<Math.min(n,pts.length);i++){const X=sx(pts[i][1]),Y=sy(pts[i][2]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke()}
+function arrow(x1,y1,x2,y2){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-8*Math.cos(a-.4),y2-8*Math.sin(a-.4));ctx.moveTo(x2,y2);ctx.lineTo(x2-8*Math.cos(a+.4),y2-8*Math.sin(a+.4));ctx.stroke()}
+const ro=new ResizeObserver(()=>{draw();chart()});ro.observe($("fig"));ro.observe($("chw"));
+function labels(){$("oAng").textContent=$("ang").value+"°";$("oSpd").textContent=$("spd").value+" m/s";$("oHgt").textContent=$("hgt").value+" m";$("oG").textContent=g+" m/s²";$("oK").textContent=(+$("k").value).toFixed(2)+" s⁻¹"}
+function launch(){
+ if(cur){trails.push(cur);if(trails.length>5)trails.shift()}
+ const p=val();cur=sim(p);cur.p=p;shown=1;cancelAnimationFrame(anim);
+ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,t0=performance.now(),dur=Math.min(2500,Math.max(700,cur.T*400));
+ const step=now=>{shown=reduce?cur.pts.length:Math.ceil((now-t0)/dur*cur.pts.length);draw();if(shown<cur.pts.length)anim=requestAnimationFrame(step);else{shown=cur.pts.length;draw();report()}};
+ anim=requestAnimationFrame(step);
+}
+function report(){
+ const {R,H,T,p}=cur;$("sR").textContent=R.toFixed(1)+" m";$("sH").textContent=H.toFixed(1)+" m";$("sT").textContent=T.toFixed(2)+" s";
+ const deg=Math.round(p.th*180/Math.PI),planet=(G.find(x=>x[1]===p.g)||["custom"])[0];
+ let s=`At ${deg}° and ${p.v} m/s on ${planet}, the ball flew ${R.toFixed(1)} m in ${T.toFixed(2)} s and peaked at ${H.toFixed(1)} m. `;
+ if(p.drag){const nd=sim({...p,drag:false});s+=`Air resistance cut the range by ${(100*(1-R/nd.R)).toFixed(0)}% compared with a vacuum (${nd.R.toFixed(1)} m), because drag removes energy throughout the flight. `}
+ else if(p.h===0){s+=`This matches R = v₀² sin 2θ / g = ${(p.v**2*Math.sin(2*p.th)/p.g).toFixed(1)} m. `;s+=deg===45?"45° gives the maximum range here.":`Try ${90-deg}°: complementary angles give the same range without drag.`}
+ else s+="Launching from a height makes the best angle a little less than 45°.";
+ $("exp").textContent=s;
+}
+const cvc=$("ch"),cc=cvc.getContext("2d");
+function chart(){
+ const d=devicePixelRatio||1,W=cvc.clientWidth,H=cvc.clientHeight;cvc.width=W*d;cvc.height=H*d;cc.setTransform(d,0,0,d,0,0);cc.clearRect(0,0,W,H);
+ const p=val(),A=[],N=[];for(let a=0;a<=90;a+=3){const q={...p,th:a*Math.PI/180};A.push([a,sim(q).R]);N.push([a,sim({...q,drag:false}).R])}
+ const mut=colr('--mut'),blue=colr('--blue'),grid=colr('--grid');
+ const my=nice(Math.max(...N.map(x=>x[1]),1)*1.05),L=40,B=26,T=10,Rr=10,sx=a=>L+a/90*(W-L-Rr),sy=r=>H-B-r/my*(H-B-T);
+ cc.font="12px Inter,sans-serif";cc.fillStyle=mut;cc.strokeStyle=grid;
+ for(let a=0;a<=90;a+=15){cc.beginPath();cc.moveTo(sx(a),T);cc.lineTo(sx(a),H-B);cc.stroke();cc.textAlign="center";cc.fillText(a+"°",sx(a),H-8)}
+ for(let i=0;i<=4;i++){const r=my*i/4;cc.textAlign="right";cc.fillText(+r.toFixed(0)+"",L-6,sy(r)+4)}
+ const line=(arr,c,dash)=>{cc.setLineDash(dash);cc.strokeStyle=c;cc.lineWidth=2.5;cc.beginPath();arr.forEach(([a,r],i)=>i?cc.lineTo(sx(a),sy(r)):cc.moveTo(sx(a),sy(r)));cc.stroke();cc.setLineDash([])};
+ line(N,mut,[5,4]);line(A,blue,[]);
+ const best=A.reduce((m,x)=>x[1]>m[1]?x:m);cc.fillStyle="#f05a28";cc.beginPath();cc.arc(sx(best[0]),sy(best[1]),5,0,7);cc.fill();
+ cc.textAlign=best[0]>60?"right":"left";cc.fillStyle=colr('--ink');cc.fillText(`best ≈ ${best[0]}°`,sx(best[0])+(best[0]>60?-8:8),sy(best[1])-8);
+}
+function changed(){labels();if(!anim||shown>=(cur?.pts.length||0))draw();chart()}
+["ang","spd","hgt","k"].forEach(id=>$(id).addEventListener("input",changed));
+$("drag").addEventListener("change",()=>{$("k").disabled=!$("drag").checked;changed()});
+$("gp").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;g=+b.dataset.g;[...$("gp").children].forEach(x=>x.classList.toggle("on",x===b));changed()});
+$("launch").addEventListener("click",launch);
+$("clear").addEventListener("click",()=>{trails=[];draw()});
+$("reset").addEventListener("click",()=>{cancelAnimationFrame(anim);$("ang").value=45;$("spd").value=20;$("hgt").value=0;$("k").value=.1;$("drag").checked=false;$("k").disabled=true;g=9.81;[...$("gp").children].forEach(x=>x.classList.toggle("on",+x.dataset.g===9.81));trails=[];cur=null;["sR","sH","sT","sV"].forEach(i=>$(i).textContent="–");$("exp").textContent="Make a prediction first: how far will a 20 m/s ball launched at 45° travel on Earth?";changed()});
+labels();draw();chart();
+}
+</script>
+</body>
+</html>
